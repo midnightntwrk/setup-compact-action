@@ -55,12 +55,12 @@ jobs:
 |-------|-------------|----------|---------|
 | `compact-version` | Version of Compact compiler to install (e.g., `0.26.0` or `latest`) | No | `latest` |
 | `cache-enabled` | Enable caching of the Compact installation | No | `true` |
+| `github-token` | GitHub token used for API requests | No | `${{ github.token }}` |
 
 ## Outputs
 
 | Output | Description |
 |--------|-------------|
-| `compact-version` | The installed version of Compact compiler |
 | `cache-hit` | Whether the cache was hit (`true` or `false`) |
 
 ## Caching Strategy

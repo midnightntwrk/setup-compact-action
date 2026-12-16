@@ -45,7 +45,6 @@ jobs:
       - name: Verify installation
         run: |
           compact compile --version
-          echo "Installed version: ${{ steps.setup-compact.outputs.compact-version }}"
           echo "Cache hit: ${{ steps.setup-compact.outputs.cache-hit }}"
 
   test-specific-version:
@@ -64,41 +63,45 @@ jobs:
       - name: Verify installation
         run: |
           compact compile --version
-          echo "Installed version: ${{ steps.setup-compact.outputs.compact-version }}"
 
   test-cache:
-    name: Test caching behavior
+    name: Test caching behavior (save)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  #v7.0.1
 
-      - name: First run (should miss cache)
-        id: first-run
+      - name: Setup Compact (saves the cache at the end of the job)
         uses: ./
         with:
           compact-version: '0.26.0'
 
-      - name: Verify first run
+  test-cache-restore:
+    name: Test caching behavior (restore)
+    needs: [test-cache, test-specific-version]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  #v7.0.1
+
+      - name: Setup Compact (should restore the compiler from cache)
+        id: setup-compact
+        uses: ./
+        with:
+          compact-version: '0.26.0'
+          # An invalid token makes any GitHub API call fail, so this step can
+          # only succeed if the compiler came from the cache.
+          github-token: 'invalid-token'
+
+      - name: Verify the compiler came from the cache
+        env:
+          CACHE_HIT: ${{ steps.setup-compact.outputs.cache-hit }}
         run: |
-          echo "First run cache hit: ${{ steps.first-run.outputs.cache-hit }}"
-          if [ "${{ steps.first-run.outputs.cache-hit }}" = "true" ]; then
-            echo "⚠️ Expected cache miss on first run"
+          if [ "$CACHE_HIT" != "true" ]; then
+            echo "::error::Expected a cache hit, got '$CACHE_HIT'"
+            exit 1
           fi
-
-      - name: Clear PATH
-        run: echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" >> $GITHUB_ENV
-
-      - name: Second run (should hit cache)
-        id: second-run
-        uses: ./
-        with:
-          compact-version: '0.26.0'
-
-      - name: Verify second run
-        run: |
-          echo "Second run cache hit: ${{ steps.second-run.outputs.cache-hit }}"
-          compact compile --version
+          test "$(compact compile --version | head -n1)" = "0.26.0"
 
   test-no-cache:
     name: Test without caching

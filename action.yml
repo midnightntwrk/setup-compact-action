@@ -60,7 +60,7 @@ runs:
       with:
         path: |
           ~/.local/bin/compact
-          ~/.local/share/compact/
+          ~/.compact
         key: ${{ steps.determine-version.outputs.cache-key }}
         restore-keys: |
           compact-${{ runner.os }}-${{ runner.arch }}-
@@ -83,14 +83,18 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        COMPACT_VERSION: ${{ steps.determine-version.outputs.version }}
+        CACHE_HIT: ${{ steps.cache-compact.outputs.cache-hit }}
       run: |
         # Ensure the default compiler is set
-        if [ "${{ steps.determine-version.outputs.version }}" = "latest" ]; then
+        if [ "$COMPACT_VERSION" = "latest" ]; then
           echo "Verifying latest compiler version..."
-          compact update || true
+          compact update || echo "::warning::'compact update' failed, using the compiler that is already installed"
+        elif [ "$CACHE_HIT" = "true" ] && [ "$(compact compile --version 2>/dev/null | head -n1)" = "$COMPACT_VERSION" ]; then
+          echo "Compiler $COMPACT_VERSION restored from cache"
         else
-          echo "Verifying compiler version ${{ steps.determine-version.outputs.version }}..."
-          compact update ${{ steps.determine-version.outputs.version }} || true
+          echo "Installing compiler version $COMPACT_VERSION..."
+          compact update "$COMPACT_VERSION"
         fi
         compact compile --version
         echo "✅ Compact compiler installed successfully"
