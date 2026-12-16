@@ -78,7 +78,7 @@ jobs:
 
   test-cache-restore:
     name: Test caching behavior (restore)
-    needs: test-cache
+    needs: [test-cache, test-specific-version]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
