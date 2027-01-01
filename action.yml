@@ -44,14 +44,74 @@ runs:
     - name: Determine Compact version
       id: determine-version
       shell: bash
+      env:
+        REQUESTED_VERSION: ${{ inputs.compact-version }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
-        if [ "${{ inputs.compact-version }}" = "latest" ]; then
-          echo "version=latest" >> $GITHUB_OUTPUT
-          echo "cache-key=compact-latest-${{ runner.os }}-${{ runner.arch }}" >> $GITHUB_OUTPUT
-        else
-          echo "version=${{ inputs.compact-version }}" >> $GITHUB_OUTPUT
-          echo "cache-key=compact-${{ inputs.compact-version }}-${{ runner.os }}-${{ runner.arch }}" >> $GITHUB_OUTPUT
+        set -eu
+
+        # Fetch a GitHub API URL, authenticated when a token is available.
+        api_get() {
+          if [ -n "${GITHUB_TOKEN:-}" ]; then
+            curl -fsSL --retry 3 \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$1"
+          else
+            curl -fsSL --retry 3 \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$1"
+          fi
+        }
+
+        # Resolve `latest` to the newest stable compiler release, the same one
+        # `compact update` installs: the highest non-draft release tagged
+        # `compactc-v<major>.<minor>.<patch>` without a prerelease suffix.
+        # Release candidates and dev builds have a suffix and are skipped.
+        resolve_latest() {
+          if command -v jq >/dev/null 2>&1; then
+            tags=""
+            page=1
+            while [ "$page" -le 100 ]; do
+              response="$(api_get "https://api.github.com/repos/LFDT-Minokawa/compact/releases?per_page=100&page=${page}")" || break
+              count="$(printf '%s' "$response" | jq 'length')" || break
+              page_tags="$(printf '%s' "$response" | jq -r '.[] | select(.draft | not) | .tag_name')" || break
+              tags="${tags}${page_tags}"$'\n'
+              if [ "$count" -lt 100 ]; then
+                break
+              fi
+              page=$((page + 1))
+            done
+            printf '%s' "$tags" |
+              sed -n 's/^compactc-v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' |
+              sort -t . -k 1,1nr -k 2,2nr -k 3,3nr |
+              head -n 1
+          else
+            # Without jq, ask GitHub for the latest non-prerelease release.
+            # This is normally the same release, though it is ordered by
+            # publication date rather than version number.
+            response="$(api_get "https://api.github.com/repos/LFDT-Minokawa/compact/releases/latest")" || return 0
+            printf '%s\n' "$response" |
+              sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"compactc-v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' |
+              head -n 1
+          fi
+        }
+
+        version="$(printf '%s' "$REQUESTED_VERSION" | tr -d '\r\n')"
+        if [ "$version" = "latest" ]; then
+          latest="$(resolve_latest)" || latest=""
+          if [ -n "$latest" ]; then
+            version="$latest"
+          else
+            echo "::warning::Could not resolve the latest Compact compiler version; using the cached latest compiler."
+            version="latest"
+          fi
         fi
+
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
+        echo "cache-key=compact-${{ runner.os }}-${{ runner.arch }}-${version}" >> "$GITHUB_OUTPUT"
 
     - name: Cache Compact installation
       if: inputs.cache-enabled == 'true'

@@ -66,11 +66,11 @@ jobs:
 ## Caching Strategy
 
 The action uses GitHub Actions cache to store the Compact compiler binaries. The cache key is based on:
-- Compact version
 - Runner OS
 - Runner architecture
+- Compact version (`latest` is resolved to the newest stable version first)
 
-This ensures fast subsequent runs while maintaining version accuracy across different platforms.
+Keys are formatted `compact-<os>-<arch>-<version>`, so the `restore-keys` prefix restores the most recent cache for the same platform when the requested version is not cached. Resolving `latest` means a new release is cached under a new key and reused on subsequent runs.
 
 ## Performance
 
